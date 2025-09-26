@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Horror Drone</title>
+  <script src="https://unpkg.com/tone@14.8.39/build/Tone.js"></script>
+</head>
+<body style="background:#000;color:#eee;text-align:center;font-family:sans-serif;padding-top:2em;">
+  <h1>Horror Drone (C5 One-Shot)</h1>
+  <button id="play">Play Horror Drone</button>
+  <button id="stop" disabled>Stop</button>
+
+<script>
+let synths = [];
+let chorus, distortion, filter, reverb, lfo;
+
+document.getElementById("play").addEventListener("click", async () => {
+  await Tone.start();
+
+  // === FX chain ===
+  chorus = new Tone.Chorus(1.5, 2.5, 0.4).start();
+  distortion = new Tone.Distortion({ distortion: 0.8, oversample: "4x" });
+  filter = new Tone.Filter({ type: "lowpass", frequency: 400, Q: 1 });
+  reverb = new Tone.Reverb({ decay: 10, wet: 0.85 });
+  await reverb.generate();
+
+  chorus.chain(distortion, filter, reverb, Tone.Destination);
+
+  // === Create 3 detuned sine synths ===
+  const detunes = [-12, +12, +25]; // cents
+  synths = detunes.map(det => {
+    const s = new Tone.Synth({
+      oscillator: { type: "sine" },
+      envelope: { attack: 2, decay: 4, sustain: 1, release: 8 }
+    }).connect(chorus);
+    s.oscillator.detune.value = det;
+    return s;
+  });
+
+  // === Filter motion ===
+  lfo = new Tone.LFO({
+    frequency: "0.05Hz", // super slow
+    min: 200,
+    max: 4000
+  }).connect(filter.frequency).start();
+
+  // === Trigger ===
+  synths.forEach(s => s.triggerAttackRelease("C5", 12));
+
+  // Button states
+  document.getElementById("play").disabled = true;
+  document.getElementById("stop").disabled = false;
+});
+
+// === Stop button with smooth fade ===
+document.getElementById("stop").addEventListener("click", () => {
+  const now = Tone.now();
+
+  if (reverb) {
+    reverb.wet.rampTo(0, 2, now);
+  }
+  if (filter) {
+    filter.frequency.rampTo(100, 2, now);
+  }
+
+  setTimeout(() => {
+    Tone.Transport.stop();
+    Tone.Transport.cancel(0);
+
+    [...synths, chorus, distortion, filter, reverb, lfo].forEach(node => {
+      if (node) node.dispose();
+    });
+    synths = [];
+
+    document.getElementById("play").disabled = false;
+    document.getElementById("stop").disabled = true;
+  }, 2200);
+});
+</script>
+</body>
+</html>
